@@ -1,0 +1,61 @@
+Ship movement fixes 1.12.2
+By Codex for Warhammer 40,000 Rogue Trader
+
+Compatibility
+Built and tested with the Windows game version 1.7.2.2442. This release checks
+the game assembly at startup. A different build can prevent the mod from loading.
+Check for a compatible release after a game update. Intended for single-player.
+
+What it does
+If your flagship occupies more than one tile across, this mod adjusts movement
+and targeting to account for the width of the ship. It also helps prevent the
+ship from spinning around when it stops during star system exploration.
+
+The mod does not resize your ship. Keep whichever mod provides your larger hull.
+Neither Atelier nor ToyBox is required. The exploration fix works with a
+standard flagship, too.
+
+Installation with ModFinder RT
+1. Close the game. Back up your save before trying the mod.
+2. Download the main ZIP and drag it from File Explorer into ModFinder RT.
+3. Enable Ship movement fixes and launch the game.
+4. Press Ctrl+F10 to check the entry and open its settings.
+
+Manual installation
+Extract the LargeShipGridFix folder directly into
+%USERPROFILE%\AppData\LocalLow\Owlcat Games\Warhammer 40000 Rogue Trader\UnityModManager\
+Info.json and LargeShipGridFix.dll should sit together inside LargeShipGridFix.
+
+Settings
+Open the settings outside space combat. Changes save immediately.
+
+Large ship grid fix (on by default)
+* On 2x4 and 3x6 flagships, turns use the outside lane on the side you turn
+  toward. This can add lateral reach. The change affects actual movement.
+* Adjusts movement previews, prow and dorsal firing arcs, torpedo placement,
+  Voidship Ram, Swing Run, New Heading, Strafe and Shallow Jump.
+* For Strafe, select the inner strip to move one cell or the outer strip for two.
+* On 2x2, 2x4 and 3x6 ships, click a movement destination once and hover over
+  Shallow Jump to see the landing area from the planned position and heading.
+  Right-click to cancel the planned move.
+
+Require full hull clearance at destinations (off by default)
+* Normal moves on 2x4 and 3x6 ships use a compact occupancy check by default.
+  The outer hull can overlap other ships. Turn this on to require space for
+  the whole hull at the destination. This may reduce the available moves.
+
+Exploration overshoot fix (on by default)
+* Shortens the last movement step when the ship would overshoot a destination
+  on the star system map. This setting works independently of the combat fixes.
+
+Updating and removal
+Close the game first. Keep a copy of Settings.xml if you want to retain your
+preferences. Update the existing LargeShipGridFix entry and avoid duplicate
+copies. To uninstall, remove it in ModFinder RT or delete the LargeShipGridFix
+folder if installed manually.
+
+Reporting a problem
+Include the game and mod versions, hull size, heading, settings and steps to
+reproduce. For movement issues, a screenshot of the preview helps. Relevant
+log lines contain LargeShipGridFix in GameLogFull.txt, one folder above
+UnityModManager. Review the log for personal information before sharing.

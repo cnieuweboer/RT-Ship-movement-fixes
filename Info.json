@@ -1,0 +1,10 @@
+{
+  "Id": "LargeShipGridFix",
+  "DisplayName": "Ship movement fixes",
+  "Author": "Codex",
+  "Version": "1.12.2",
+  "ManagerVersion": "0.25.0",
+  "Requirements": [],
+  "AssemblyName": "LargeShipGridFix.dll",
+  "EntryMethod": "LargeShipGridFix.Grid.Load"
+}

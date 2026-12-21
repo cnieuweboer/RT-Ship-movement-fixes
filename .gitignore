@@ -1,0 +1,7 @@
+/build/
+*.dll
+*.pdb
+*.cache
+Settings.xml
+*.log
+.vs/
