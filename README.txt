@@ -1,4 +1,4 @@
-Ship movement fixes 1.14.0
+Ship movement fixes 1.15.4
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
@@ -48,6 +48,12 @@ Large ship grid fix (on by default)
   Shallow Jump to see the landing area from the planned position and heading.
   Right-click to cancel the planned move.
 
+Smooth ship turns (on by default)
+* Aligns the 2x4 or 3x6 flagship model with its heading and position as it
+  approaches a movement destination. Follows the route around a half-turn
+  if available. Movement costs, allowed turns and firing arcs stay the same.
+  You can use this independently of the large ship grid fix.
+
 Require full hull clearance at destinations (off by default)
 * Normal moves on 2x4 and 3x6 ships use a compact occupancy check by default.
   The outer hull can overlap other ships. Turn this on to require space for
@@ -62,6 +68,12 @@ Require hull overlap for enemy explosion damage (off by default)
 Exploration overshoot fix (on by default)
 * Shortens the last movement step when the ship would overshoot a destination
   on the star system map. This setting works independently of the combat fixes.
+
+Troubleshooting
+Turn animation diagnostics (development, off by default)
+* Enable before a turn to record the end of movement and the first 16 idle
+  frames. Works with smoothing on or off. TurnDiagnostics.log in this mod's
+  folder keeps recent traces and starts over at 2 MiB. Disable after testing.
 
 Updating and removal
 Close the game first. Keep a copy of Settings.xml if you want to retain your
