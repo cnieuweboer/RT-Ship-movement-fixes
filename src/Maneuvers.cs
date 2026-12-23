@@ -31,42 +31,39 @@ public static partial class Grid {
         return AccessTools.Method(it,"MoveNext")??throw new MissingMethodException(t.Name);
     }
     static void InstallManeuvers(Harmony h){
-        try{
-            headingAngles=LineField(typeof(ShipPath),"TurnAngles");
-            headingDirection=LineField(typeof(ShipPath),"Direction");
-            h.Patch(AccessTools.Method(typeof(Kingmaker.UnitLogic.Mechanics.Actions.AbilityCustomStarshipNewHeading),"GetCustomPath"),postfix:Hook("HeadingDisplay"));
-            headingReady=true;
-        }catch(Exception e){Log("New Heading disabled. "+e);}
-        try{
-            upgraded=LineField(typeof(Swing),"IsUpgraded");
-            passMarker=LineField(typeof(Swing),"PassThroughMarker");
-            finalMarker=LineField(typeof(Swing),"FinalNodeMarker");
-            fly=AccessTools.Method(typeof(Swing),"CalcFlyDistance")??throw new MissingMethodException("CalcFlyDistance");
-            nativeStops=AccessTools.Method(typeof(Swing),"GetTargetNodes")??throw new MissingMethodException("GetTargetNodes");
-            h.Patch(AccessTools.Method(typeof(Swing),"Deliver"),prefix:Hook("SquareSwingDelivery"));
-            h.Patch(Delivery(typeof(Swing),7),transpiler:Hook("SwingIL"));
-            h.Patch(AccessTools.Method(typeof(Swing),"GetCustomPath"),prefix:Hook("SwingDisplay"));
-            h.Patch(AccessTools.Method(typeof(Swing),"IsTargetRestrictionPassed"),prefix:Hook("SwingTarget"));
-            h.Patch(AccessTools.Method(typeof(Swing),"IsCasterRestrictionPassed"),prefix:Hook("SwingAvailable"));
-            swingReady=true;
-        }catch(Exception e){Log("Swing Run disabled. "+e);}
-        try{
-            bulking=LineField(typeof(Strafe),"AllowBulking");
-            strafeMarker=LineField(typeof(Strafe),"NodeMarker");
-            h.Patch(Delivery(typeof(Strafe),8),transpiler:Hook("StrafeIL"));
-            h.Patch(AccessTools.Method(typeof(Strafe),"GetCustomPath"),prefix:Hook("StrafeDisplay"));
-            strafeReady=true;
-        }catch(Exception e){Log("Strafe disabled. "+e);}
-        try{
-            h.Patch(Delivery(typeof(Jump),8),transpiler:Hook("JumpIL"));
-            h.Patch(AccessTools.Method(typeof(Jump),"GetJumpData"),transpiler:Hook("JumpStrideIL"));
-            h.Patch(AccessTools.Method(typeof(Jump),"GetCustomPath"),prefix:Hook("JumpOrigin"),postfix:Hook("JumpDisplay"));
-            jumpReady=true;
-        }catch(Exception e){Log("Shallow Jump disabled. "+e);}
-        if(jumpReady)try{
-            h.Patch(AccessTools.Method(typeof(Kingmaker.UI.PathRenderer.UnitPathManager),"HandleAbilityTargetHover"),
-                    transpiler:Hook("JumpHoverIL"));
-        }catch(Exception e){Log("Shallow Jump hover preservation disabled. "+e);}
+        headingAngles=LineField(typeof(ShipPath),"TurnAngles");
+        headingDirection=LineField(typeof(ShipPath),"Direction");
+        h.Patch(AccessTools.Method(typeof(Kingmaker.UnitLogic.Mechanics.Actions.AbilityCustomStarshipNewHeading),"GetCustomPath"),postfix:Hook("HeadingDisplay"));
+        headingReady=true;
+
+        upgraded=LineField(typeof(Swing),"IsUpgraded");
+        passMarker=LineField(typeof(Swing),"PassThroughMarker");
+        finalMarker=LineField(typeof(Swing),"FinalNodeMarker");
+        fly=AccessTools.Method(typeof(Swing),"CalcFlyDistance")??throw new MissingMethodException("CalcFlyDistance");
+        nativeStops=AccessTools.Method(typeof(Swing),"GetTargetNodes")??throw new MissingMethodException("GetTargetNodes");
+        h.Patch(AccessTools.Method(typeof(Swing),"Deliver"),prefix:Hook("SquareSwingDelivery"));
+        h.Patch(Delivery(typeof(Swing),7),transpiler:Hook("SwingIL"));
+        h.Patch(AccessTools.Method(typeof(Swing),"GetCustomPath"),prefix:Hook("SwingDisplay"));
+        h.Patch(AccessTools.Method(typeof(Swing),"IsTargetRestrictionPassed"),prefix:Hook("SwingTarget"));
+        h.Patch(AccessTools.Method(typeof(Swing),"IsCasterRestrictionPassed"),prefix:Hook("SwingAvailable"));
+        swingReady=true;
+
+        bulking=LineField(typeof(Strafe),"AllowBulking");
+        strafeMarker=LineField(typeof(Strafe),"NodeMarker");
+        h.Patch(Delivery(typeof(Strafe),8),transpiler:Hook("StrafeIL"));
+        h.Patch(AccessTools.Method(typeof(Strafe),"GetCustomPath"),prefix:Hook("StrafeDisplay"));
+        strafeReady=true;
+
+        jumpOwner=LineField(typeof(UnitPredictionManager),"m_PathUnitEntity");
+        jumpPath=LineField(typeof(UnitPredictionManager),"m_UnitPath");
+        h.Patch(Delivery(typeof(Jump),8),transpiler:Hook("JumpIL"));
+        h.Patch(AccessTools.Method(typeof(Jump),"GetJumpData"),transpiler:Hook("JumpStrideIL"));
+        h.Patch(AccessTools.Method(typeof(Jump),"GetCustomPath"),prefix:Hook("JumpOrigin"),postfix:Hook("JumpDisplay"));
+        jumpReady=true;
+
+        h.Patch(AccessTools.Method(typeof(Kingmaker.UI.PathRenderer.UnitPathManager),"HandleAbilityTargetHover"),
+                transpiler:Hook("JumpHoverIL"));
+
         Log("Maneuvers Swing="+swingReady+" Strafe="+strafeReady+" Jump="+jumpReady+" NewHeading="+headingReady);
     }
     static FieldInfo headingAngles,headingDirection;
@@ -199,8 +196,7 @@ public static partial class Grid {
     public static int JumpStep(int width,StarshipEntity s)=>jumpReady && WideMove(s)?1:width;
     // The active path belongs to the first-click prediction. HandlePathRemoved
     // releases it, so no mod state survives cancellation or a change of unit.
-    static readonly FieldInfo jumpOwner=AccessTools.Field(typeof(UnitPredictionManager),"m_PathUnitEntity");
-    static readonly FieldInfo jumpPath=AccessTools.Field(typeof(UnitPredictionManager),"m_UnitPath");
+    static FieldInfo jumpOwner,jumpPath;
     static bool loggedJumpPreview,loggedJumpHover;
     static List<Vector3> PlannedRoute(StarshipEntity ship){
         var manager=UnitPredictionManager.Instance;
@@ -474,7 +470,7 @@ public static partial class Grid {
         return true;
     }
 
-    // Hooks below target the Code.dll MVID checked in InstallRules. Each
+    // Hooks below target the Code.dll builds checked in CheckGameBuild. Each
     // iterator resumes native animation, cost, effects and blocker handling.
     static CodeInstruction CallMove(string name)=>new CodeInstruction(OpCodes.Call,typeof(Grid).GetMethod(name));
     static IEnumerable<CodeInstruction> MoveField(Type it,string field){

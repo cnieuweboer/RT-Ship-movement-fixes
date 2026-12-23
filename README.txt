@@ -1,9 +1,9 @@
-Ship movement fixes 1.12.2
+Ship movement fixes 1.13.2
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
-Built and tested with the Windows game version 1.7.2.2442. This release checks
-the game assembly at startup. A different build can prevent the mod from loading.
+Built for Windows game versions 1.7.2.2442 and 1.7.2.2533. Other builds log
+a warning and attempt to load. If a required patch fails, check GameLogFull.txt for LargeShipGridFix.
 Check for a compatible release after a game update. Intended for single-player.
 
 What it does
@@ -28,6 +28,15 @@ Info.json and LargeShipGridFix.dll should sit together inside LargeShipGridFix.
 
 Settings
 Open the settings outside space combat. Changes save immediately.
+
+Prevent overlapping escort spawns (on by default)
+* If you have both colony reward ships from Filth of the Expanse and Shield
+  of the Emperor, the second one to spawn moves only if their hulls overlap.
+  It prefers a sideways position away from the flagship with one empty tile
+  between the escorts. If blocked, it looks up to four cells from the first
+  ship and keeps the original spawn if no safe spot is available.
+* Independent of the grid fix and flagship size. It does not grant any ships,
+  move the Heartless or rearrange ships already present in a battle save.
 
 Large ship grid fix (on by default)
 * On 2x4 and 3x6 flagships, turns use the outside lane on the side you turn

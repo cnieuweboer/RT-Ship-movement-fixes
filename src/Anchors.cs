@@ -26,7 +26,9 @@ public static partial class Grid {
         h.Patch(AccessTools.Method(typeof(Kingmaker.UnitLogic.Commands.UnitMoveToProper),"OnStart"),prefix:Hook("BeginMove"));
         h.Patch(AccessTools.Method(typeof(Kingmaker.UI.PathRenderer.UnitPathManager),"AddPath"),postfix:Hook("CenterMarker"));
         provider=AccessTools.Field(typeof(Nav),"traversalProvider")??throw new MissingFieldException("traversalProvider");
-        h.Patch(AccessTools.Method(typeof(Kingmaker.UnitLogic.UnitHelper),"TryCreateMoveCommandTBShip"),transpiler:Hook("BeforeConfirmation"));
+        var confirm=AccessTools.Method(typeof(Kingmaker.UnitLogic.UnitHelper),"TryCreateMoveCommandTBShip");
+        RequireLocal(confirm,2,typeof(ForcedPath));
+        h.Patch(confirm,transpiler:Hook("BeforeConfirmation"));
         h.Patch(AccessTools.Method(typeof(Nav),"HandleUnitEndTurn"),postfix:Hook("TurnOver"));
         h.Patch(AccessTools.Method(typeof(Nav),"OnAreaBeginUnloading"),postfix:Hook("TurnOver"));
     }

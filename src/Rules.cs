@@ -29,10 +29,16 @@ public static partial class Grid {
         return rules && enabled && s!=null && Game.Instance?.Player?.PlayerShip==s &&
             (PhotonManager.Lobby==null || !PhotonManager.Lobby.IsPlaying) && s.SizeRect.Width>=2 && s.SizeRect.Width<=3;
     }
+    static void CheckGameBuild(){
+        // Routine updates change the module ID even when all patch targets are unchanged.
+        string id=typeof(Game).Module.ModuleVersionId.ToString();
+        if(id!="403eec2d-f455-4166-b0ce-fe546f0594a2" && // 1.7.2.2442
+           id!="fbec8826-6309-47cd-b032-e97bcf69ae4a")   // 1.7.2.2533
+            Log("Warning: untested Code.dll build "+id+". Attempting normal patch installation.");
+    }
     static void InstallRules(Harmony h){
-        if(typeof(Game).Module.ModuleVersionId.ToString()!="403eec2d-f455-4166-b0ce-fe546f0594a2")
-            throw new NotSupportedException("Game build changed. Use the display-only version until rechecked.");
         stride=AccessTools.Field(typeof(ShipPath),"PathNodeSize")??throw new MissingFieldException("PathNodeSize");
+        if(stride.FieldType!=typeof(int))throw new InvalidOperationException("Unexpected ship stride type");
         h.Patch(AccessTools.Method(typeof(ShipPath),"Setup"),prefix:Hook("Reused"));
         h.Patch(AccessTools.PropertyGetter(typeof(ShipPath),"PathBlockMode"),postfix:Hook("Transit"));
         h.Patch(AccessTools.Method(typeof(WarhammerTraversalProvider),"CanTraverseEndNode"),transpiler:Hook("EndOccupancyIL"));
@@ -43,13 +49,21 @@ public static partial class Grid {
         h.Patch(AccessTools.Method(typeof(Slot),"IsTargetInsideRestrictedFiringArc"),prefix:Hook("ValidationStart"),postfix:Hook("CheckPoint"),finalizer:Hook("EndArc"));
         h.Patch(AccessTools.Method(typeof(Slot),"GetFiringArcSourceNodesOffsets"),postfix:Hook("Prow"));
         h.Patch(AccessTools.Method(typeof(RestrictedFiringAreaComponent),"GetRestrictedArea"),postfix:Hook("Placement"));
-        h.Patch(AccessTools.Method(typeof(Kingmaker.Controllers.Units.UnitCommandsRunner),"MoveSelectedUnitToPointTB"),transpiler:Hook("MapClick"),finalizer:Hook("FinishClick"));
+        var click=AccessTools.Method(typeof(Kingmaker.Controllers.Units.UnitCommandsRunner),"MoveSelectedUnitToPointTB",new[]{typeof(Vector3)});
+        RequireLocal(click,0,typeof(Node));
+        h.Patch(click,transpiler:Hook("MapClick"),finalizer:Hook("FinishClick"));
         var spawn=typeof(Kingmaker.UnitLogic.Mechanics.Actions.WarhammerContextActionSpawnChildStarship);
         getContext=AccessTools.PropertyGetter(typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextAction),"Context")??throw new MissingMemberException("Context");
         h.Patch(AccessTools.Method(spawn,"RunAction"),prefix:Hook("StartLaunch"),finalizer:Hook("EndLaunch"));
         h.Patch(AccessTools.Method(spawn,"SpawnStarship"),prefix:Hook("FaceOut"));
         InstallAnchors(h); InstallRam(h); InstallLine(h); InstallManeuvers(h);
         rules=true;
+    }
+    // These transpilers address specific local slots in the original game methods.
+    static void RequireLocal(MethodInfo method,int index,Type type){
+        var locals=method?.GetMethodBody()?.LocalVariables;
+        if(locals==null || index>=locals.Count || locals[index].LocalType!=type)
+            throw new InvalidOperationException("Unexpected local "+index+" in "+method);
     }
     public static IEnumerable<CodeInstruction> MapClick(IEnumerable<CodeInstruction> instructions){
         bool found=false;

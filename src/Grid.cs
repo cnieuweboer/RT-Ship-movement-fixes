@@ -38,11 +38,13 @@ public static partial class Grid {
     static HarmonyMethod Hook(string method){return new HarmonyMethod(typeof(Grid),method);}
     public static bool Load(Entry e){
         entry=e;
+        Harmony h=null;
         try{
+            CheckGameBuild();
             var t=typeof(ShipPathManager);
             phases=Array.ConvertAll(new[]{"One","Two","Three"},x=>AccessTools.Field(t,"m_MovementAreaPhase"+x+"Nodes")??throw new MissingFieldException(x));
             resolve=(Resolve)Delegate.CreateDelegate(typeof(Resolve),AccessTools.Method(typeof(Nav),"GetNodeInMetagrid"));
-            var h=new Harmony(e.Info.Id);
+            h=new Harmony(e.Info.Id);
             h.Patch(AccessTools.Method(t,"ClearPathMarkersInternal"),prefix:Hook("Reset"));
             h.Patch(AccessTools.Method(t,"SetPathMarkers",new[]{typeof(StarshipEntity),typeof(Pathfinding.Path)}),postfix:Hook("Build"));
             h.Patch(AccessTools.Method(t,"UpdatePathNodeMarkers"),prefix:Hook("Snap"));
@@ -50,17 +52,25 @@ public static partial class Grid {
             h.Patch(AccessTools.Method(typeof(UnitPathManager),"OnAreaBeginUnloading"),prefix:Hook("Dispose"));
             InstallRules(h); InstallBroadsideTrace(h); InstallSideTrace(h);
             settings=MovementSettings.Load<MovementSettings>(e)??new MovementSettings();
-            InstallArrival(h);
+            InstallArrival(h); InstallEscorts(h);
             e.OnGUI=Options;
             e.OnToggle=Toggle;
             master=true;enabled=settings.LargeShipGrid;
-            Log("Ship movement fixes 1.12.2 ready. Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance);return true;
-        }catch(Exception ex){enabled=false;Log("Load failed: "+ex);return false;}
+            Log("Ship movement fixes 1.13.2 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance);return true;
+        }catch(Exception ex){
+            master=enabled=rules=false;
+            Log("Load failed: "+ex);
+            // Never leave a partial movement patch running or unpatch other mods.
+            try{if(h!=null)h.UnpatchAll(h.Id);}
+            catch(Exception cleanup){Log("Patch cleanup failed. Restart the game with this mod disabled. "+cleanup);}
+            return false;
+        }
     }
     public sealed class MovementSettings:UnityModManagerNet.UnityModManager.ModSettings {
         public bool LargeShipGrid=true;
         public bool FullHullClearance=false;
         public bool ExplorationOvershoot=true;
+        public bool SeparateEscorts=true;
         public override void Save(Entry e){Save(this,e);}
     }
     static MovementSettings settings;
@@ -76,7 +86,7 @@ public static partial class Grid {
     static void Options(Entry e){
         bool locked=InBattle();
         bool old=GUI.enabled;
-        bool grid,arrival,full;
+        bool grid,arrival,full,escorts;
         try{
             GUI.enabled=old && !locked;
             grid=GUILayout.Toggle(settings.LargeShipGrid,"Large ship grid fix");
@@ -87,26 +97,29 @@ public static partial class Grid {
             if(locked)GUILayout.Label("Change grid settings outside space combat.");
             GUI.enabled=old && arrivalReady;
             arrival=GUILayout.Toggle(settings.ExplorationOvershoot,"Exploration overshoot fix");
+            GUI.enabled=old && escortReady;
+            escorts=GUILayout.Toggle(settings.SeparateEscorts,"Prevent overlapping escort spawns");
+            GUI.enabled=old;
+            GUILayout.Label("Applies to new colony escort spawns only.");
         }finally{GUI.enabled=old;}
         if(!arrivalReady)GUILayout.Label("Exploration hook unavailable. See GameLogFull.txt.");
         if(locked)grid=settings.LargeShipGrid;
         if(locked || !grid)full=settings.FullHullClearance;
-        if(grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
+        if(escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
         settings.FullHullClearance=full;
         settings.LargeShipGrid=grid;
         settings.ExplorationOvershoot=arrival;
+        settings.SeparateEscorts=escorts;
         bool was=enabled;
         enabled=master && grid;
         if(was && !enabled)Disable();
         settings.Save(e);
-        Log("Settings saved: grid="+grid+" exploration="+arrival+" fullHullClearance="+full);
+        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full);
     }
     static void InstallArrival(Harmony h){
-        try{
-            h.Patch(AccessTools.Method(typeof(Kingmaker.View.UnitMovementAgentStarSystem),"MoveInternal",
-                new[]{typeof(Vector3),typeof(Vector3),typeof(float)}),postfix:Hook("ClampArrival"));
-            arrivalReady=true;
-        }catch(Exception ex){Log("Exploration hook unavailable: "+ex.Message);}
+        h.Patch(AccessTools.Method(typeof(Kingmaker.View.UnitMovementAgentStarSystem),"MoveInternal",
+            new[]{typeof(Vector3),typeof(Vector3),typeof(float)}),postfix:Hook("ClampArrival"));
+        arrivalReady=true;
     }
     // Only shorten a step which reaches the last waypoint along the current
     // course. Leave the movement agent to detect arrival and handle landing.

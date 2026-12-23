@@ -26,17 +26,15 @@ public static partial class Grid {
         return AccessTools.Field(type,name)??throw new MissingFieldException(type.FullName,name);
     }
     static void InstallLine(Harmony h){
-        try{
-            scheduledLine=LineField(typeof(PathService),"m_ScheduledBuildJobData");
-            var data=Nullable.GetUnderlyingType(scheduledLine.FieldType);
-            lineRequest=LineField(data,"request");
-            lineMesh=LineField(data,"proceduralMesh");
-            lineBuffer=LineField(lineMesh.FieldType,"vertexBuffer");
-            if(lineBuffer.FieldType!=typeof(NativeList<LineVertex>))throw new InvalidOperationException("Unexpected path vertex format");
-            h.Patch(AccessTools.Method(typeof(PathService),"ConsumeBuildJobsResults"),prefix:Hook("CenterLine"));
-            h.Patch(AccessTools.Method(typeof(PathService),"SetPendingRequest"),prefix:Hook("QueueLine"));
-            h.Patch(AccessTools.Method(typeof(UnitPathManager),"SetupActivePath"),prefix:Hook("BeginLine"),finalizer:Hook("EndLine"));
-        }catch(Exception e){LineFailure(e);}
+        scheduledLine=LineField(typeof(PathService),"m_ScheduledBuildJobData");
+        var data=Nullable.GetUnderlyingType(scheduledLine.FieldType);
+        lineRequest=LineField(data,"request");
+        lineMesh=LineField(data,"proceduralMesh");
+        lineBuffer=LineField(lineMesh.FieldType,"vertexBuffer");
+        if(lineBuffer.FieldType!=typeof(NativeList<LineVertex>))throw new InvalidOperationException("Unexpected path vertex format");
+        h.Patch(AccessTools.Method(typeof(PathService),"ConsumeBuildJobsResults"),prefix:Hook("CenterLine"));
+        h.Patch(AccessTools.Method(typeof(PathService),"SetPendingRequest"),prefix:Hook("QueueLine"));
+        h.Patch(AccessTools.Method(typeof(UnitPathManager),"SetupActivePath"),prefix:Hook("BeginLine"),finalizer:Hook("EndLine"));
     }
     static void LineFailure(Exception e){
         if(!lineError)Log("Using native preview line. "+e.GetBaseException());

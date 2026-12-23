@@ -19,14 +19,12 @@ public static partial class Grid {
     static FieldInfo ramTarget;
     static bool ramReady;
     static void InstallRam(Harmony h){
-        try{
-            var iterator=typeof(Ram).GetNestedType("<Deliver>d__17",BindingFlags.NonPublic);
-            ramTarget=AccessTools.Field(iterator,"<targetNode>5__3")??throw new MissingFieldException("ram target");
-            h.Patch(AccessTools.Method(iterator,"MoveNext"),transpiler:Hook("RamDelivery"));
-            h.Patch(AccessTools.Method(typeof(Ram),"GetCustomPath"),postfix:Hook("RamPreview"));
-            h.Patch(AccessTools.Method(typeof(Ram),"GetPathData"),transpiler:Hook("RamScan"));
-            ramReady=true;
-        }catch(Exception e){Log("Voidship Ram disabled. "+e);}
+        var iterator=typeof(Ram).GetNestedType("<Deliver>d__17",BindingFlags.NonPublic);
+        ramTarget=AccessTools.Field(iterator,"<targetNode>5__3")??throw new MissingFieldException("ram target");
+        h.Patch(AccessTools.Method(iterator,"MoveNext"),transpiler:Hook("RamDelivery"));
+        h.Patch(AccessTools.Method(typeof(Ram),"GetCustomPath"),postfix:Hook("RamPreview"));
+        h.Patch(AccessTools.Method(typeof(Ram),"GetPathData"),transpiler:Hook("RamScan"));
+        ramReady=true;
     }
 
     // Only the unit probe changes. Native movement budget, diagonal cost,
