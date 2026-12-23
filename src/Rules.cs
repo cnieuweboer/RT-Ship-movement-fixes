@@ -25,8 +25,9 @@ public static partial class Grid {
     static FieldInfo stride;
     static bool rules;
     static bool Fine(ShipPath p){return enabled && p!=null && routes.TryGetValue(p,out _);}
-    static bool Eligible(StarshipEntity s){
-        return rules && enabled && s!=null && Game.Instance?.Player?.PlayerShip==s &&
+    static bool Eligible(StarshipEntity s)=>rules && enabled && LargeFlagship(s);
+    static bool LargeFlagship(StarshipEntity s){
+        return s!=null && Game.Instance?.Player?.PlayerShip==s &&
             (PhotonManager.Lobby==null || !PhotonManager.Lobby.IsPlaying) && s.SizeRect.Width>=2 && s.SizeRect.Width<=3;
     }
     static void CheckGameBuild(){

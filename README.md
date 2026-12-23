@@ -2,7 +2,7 @@
 
 A Unity Mod Manager mod for Warhammer 40,000 Rogue Trader. Designed for single-player on Windows with game builds **1.7.2.2442** and **1.7.2.2533**. Other builds log a warning and attempt to load. If a required patch fails, the mod reports a load failure in Unity Mod Manager.
 
-[Download v1.13.2 for ModFinder RT](https://github.com/cnieuweboer/RT-Ship-movement-fixes/raw/main/dist/Ship-Movement-Fixes-1.13.2-UMM.zip)
+[Download v1.14.0 for ModFinder RT](https://github.com/cnieuweboer/RT-Ship-movement-fixes/raw/main/dist/Ship-Movement-Fixes-1.14.0-UMM.zip)
 
 ## Install
 
@@ -15,6 +15,7 @@ Enable **Ship movement fixes** and open its settings with **Ctrl+F10** outside s
 - **Prevent overlapping escort spawns** moves the second colony escort sideways away from the flagship when the two would overlap. It prefers one empty tile between their hulls. This works independently of flagship size and leaves the Heartless in place.
 - **Large ship grid fix** adjusts turns, previews, firing arcs, torpedo placement and manoeuvres for 2×4 and 3×6 flagships. Selected preview fixes also apply to 2×2 hulls.
 - **Require full hull clearance at destinations** optionally checks the whole footprint for other ships. This is off by default.
+- **Require hull overlap for enemy explosion damage** protects only your two- or three-cell-wide flagship from enemy plasma-drive explosions unless the ships share a tile. Off by default.
 - **Exploration overshoot fix** helps prevent abrupt turns when the ship stops on a star system map. It works independently of hull size.
 
 The mod reads the flagship's grid footprint. It does not resize ships. The grid fixes have been tested with Atelier. Other size mods that use standard game movement and the same footprints may work but are unverified.

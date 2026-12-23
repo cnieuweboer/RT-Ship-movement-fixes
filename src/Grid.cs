@@ -5,6 +5,8 @@ using HarmonyLib;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Pathfinding;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.Utility;
 using Kingmaker.UI.PathRenderer;
 using Kingmaker.UI.SurfaceCombatHUD;
 using Pathfinding;
@@ -53,10 +55,12 @@ public static partial class Grid {
             InstallRules(h); InstallBroadsideTrace(h); InstallSideTrace(h);
             settings=MovementSettings.Load<MovementSettings>(e)??new MovementSettings();
             InstallArrival(h); InstallEscorts(h);
+            h.Patch(AccessTools.Method(typeof(AbilityData),"CanTarget",new[]{typeof(TargetWrapper)}),
+                postfix:Hook(nameof(FilterDriveExplosion)));
             e.OnGUI=Options;
             e.OnToggle=Toggle;
             master=true;enabled=settings.LargeShipGrid;
-            Log("Ship movement fixes 1.13.2 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance);return true;
+            Log("Ship movement fixes 1.14.0 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap);return true;
         }catch(Exception ex){
             master=enabled=rules=false;
             Log("Load failed: "+ex);
@@ -69,6 +73,7 @@ public static partial class Grid {
     public sealed class MovementSettings:UnityModManagerNet.UnityModManager.ModSettings {
         public bool LargeShipGrid=true;
         public bool FullHullClearance=false;
+        public bool RequireExplosionOverlap=false;
         public bool ExplorationOvershoot=true;
         public bool SeparateEscorts=true;
         public override void Save(Entry e){Save(this,e);}
@@ -76,6 +81,23 @@ public static partial class Grid {
     static MovementSettings settings;
     static bool master,arrivalReady,loggedArrival;
     static bool InBattle()=>Game.Instance?.IsSpaceCombat==true;
+    // The point-blank attack checks each victim separately before destroying the caster.
+    // Torpedoes use the same action, so restrict this to PlasmaDrivesExplosion_Ability.
+    const string DriveExplosion="07252cb2b99c4ca8a1394cfe2908344a";
+    static void FilterDriveExplosion(AbilityData __instance, TargetWrapper __0, ref bool __result){
+        if(!__result || !master || !settings.RequireExplosionOverlap ||
+            __instance.Blueprint.AssetGuid!=DriveExplosion || !InBattle() ||
+            !(__0?.Entity is StarshipEntity player) || !LargeFlagship(player) ||
+            !(__instance.Caster is StarshipEntity source) || !source.IsEnemy(player))return;
+
+        using(var hull=GridAreaHelper.GetOccupiedNodes(player))
+        using(var blast=GridAreaHelper.GetOccupiedNodes(source)){
+            if(hull.IsEmpty || blast.IsEmpty)return;
+            foreach(var cell in blast)
+                if(cell!=null && hull.Contains(cell))return;
+            __result=false;
+        }
+    }
     static bool Toggle(Entry e,bool on){
         if(on!=master && settings.LargeShipGrid && InBattle()){Log("Toggle outside space combat.");return false;}
         master=on;
@@ -86,7 +108,7 @@ public static partial class Grid {
     static void Options(Entry e){
         bool locked=InBattle();
         bool old=GUI.enabled;
-        bool grid,arrival,full,escorts;
+        bool grid,arrival,full,escorts,overlap;
         try{
             GUI.enabled=old && !locked;
             grid=GUILayout.Toggle(settings.LargeShipGrid,"Large ship grid fix");
@@ -95,6 +117,8 @@ public static partial class Grid {
             GUI.enabled=old;
             GUILayout.Label("Off uses a 1x2 area for other ships. Terrain always uses the full hull.");
             if(locked)GUILayout.Label("Change grid settings outside space combat.");
+            overlap=GUILayout.Toggle(settings.RequireExplosionOverlap,"Require hull overlap for enemy explosion damage");
+            GUILayout.Label("Only protects your 2- or 3-cell-wide flagship from adjacent enemy ship explosions.");
             GUI.enabled=old && arrivalReady;
             arrival=GUILayout.Toggle(settings.ExplorationOvershoot,"Exploration overshoot fix");
             GUI.enabled=old && escortReady;
@@ -105,7 +129,8 @@ public static partial class Grid {
         if(!arrivalReady)GUILayout.Label("Exploration hook unavailable. See GameLogFull.txt.");
         if(locked)grid=settings.LargeShipGrid;
         if(locked || !grid)full=settings.FullHullClearance;
-        if(escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
+        if(overlap==settings.RequireExplosionOverlap && escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
+        settings.RequireExplosionOverlap=overlap;
         settings.FullHullClearance=full;
         settings.LargeShipGrid=grid;
         settings.ExplorationOvershoot=arrival;
@@ -114,7 +139,7 @@ public static partial class Grid {
         enabled=master && grid;
         if(was && !enabled)Disable();
         settings.Save(e);
-        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full);
+        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full+" explosionOverlap="+overlap);
     }
     static void InstallArrival(Harmony h){
         h.Patch(AccessTools.Method(typeof(Kingmaker.View.UnitMovementAgentStarSystem),"MoveInternal",

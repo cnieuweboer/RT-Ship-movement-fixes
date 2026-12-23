@@ -1,4 +1,4 @@
-Ship movement fixes 1.13.2
+Ship movement fixes 1.14.0
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
@@ -52,6 +52,12 @@ Require full hull clearance at destinations (off by default)
 * Normal moves on 2x4 and 3x6 ships use a compact occupancy check by default.
   The outer hull can overlap other ships. Turn this on to require space for
   the whole hull at the destination. This may reduce the available moves.
+
+Require hull overlap for enemy explosion damage (off by default)
+* Enemy plasma-drive explosions can only damage your 2x2, 2x4 or 3x6
+  flagship if the ships share at least one tile. Other ships still take
+  normal splash damage. Torpedoes and friendly explosions are unchanged.
+  This setting works independently of the large ship grid fix.
 
 Exploration overshoot fix (on by default)
 * Shortens the last movement step when the ship would overshoot a destination
