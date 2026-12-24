@@ -1,9 +1,11 @@
-Ship movement fixes 1.15.4
+Ship movement fixes 1.16.2
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
-Built for Windows game versions 1.7.2.2442 and 1.7.2.2533. Other builds log
-a warning and attempt to load. If a required patch fails, check GameLogFull.txt for LargeShipGridFix.
+Gradual acceleration and braking were tested on Windows build 1.7.2.2549
+with a 3x6 flagship. A version warning is expected on builds other than
+1.7.2.2442 and 1.7.2.2533. If a required patch fails, check GameLogFull.txt
+for LargeShipGridFix.
 Check for a compatible release after a game update. Intended for single-player.
 
 What it does
@@ -54,6 +56,15 @@ Smooth ship turns (on by default)
   if available. Movement costs, allowed turns and firing arcs stay the same.
   You can use this independently of the large ship grid fix.
 
+Gradual ship acceleration and deceleration (off by default)
+* During normal 2x4 and 3x6 flagship moves, acceleration and braking each
+  cover up to 25% more distance. Short moves keep at least half their
+  original cruising distance. The ship eases down to about 10% of top
+  speed over the final half-cell and limits its last step to the distance
+  left to travel. Movement may take slightly longer, with
+  the same top speed, range and movement cost. Set outside space combat.
+  Works independently of Smooth ship turns and the large ship grid fix.
+
 Require full hull clearance at destinations (off by default)
 * Normal moves on 2x4 and 3x6 ships use a compact occupancy check by default.
   The outer hull can overlap other ships. Turn this on to require space for
@@ -71,8 +82,9 @@ Exploration overshoot fix (on by default)
 
 Troubleshooting
 Turn animation diagnostics (development, off by default)
-* Enable before a turn to record the end of movement and the first 16 idle
-  frames. Works with smoothing on or off. TurnDiagnostics.log in this mod's
+* Enable before moving to record acceleration and braking distances, speed
+  samples, the end of movement and the first 16 idle frames. Includes
+  straight moves and turns. TurnDiagnostics.log in this mod's
   folder keeps recent traces and starts over at 2 MiB. Disable after testing.
 
 Updating and removal

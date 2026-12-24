@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using HarmonyLib;
 using Kingmaker.Code.Enums.Helper;
 using Kingmaker.EntitySystem.Entities;
@@ -17,19 +19,26 @@ public static partial class Grid {
         public UnitMoveToProper command;
     }
     static TurnAnimation smoothTurn;
+    static UnitMoveToProper accelerationMove;
     static void InstallSmoothTurns(Harmony h){
+        h.Patch(AccessTools.Method(typeof(UnitMovementAgentShip),"InitAcceleration"),postfix:Hook(nameof(AdjustAcceleration)));
         h.Patch(AccessTools.Method(typeof(UnitMoveToProper),"OnStart"),postfix:Hook(nameof(StartSmoothTurn)));
         h.Patch(AccessTools.Method(typeof(UnitMoveToProper),"OnEnded"),prefix:Hook(nameof(BeforeTurnEnd)),postfix:Hook(nameof(EndSmoothTurn)));
-        h.Patch(AccessTools.Method(typeof(UnitMovementAgentShip),"TickMovement"),postfix:Hook(nameof(TrackSmoothTurn)));
+        h.Patch(AccessTools.Method(typeof(UnitMovementAgentShip),"TickMovement"),postfix:Hook(nameof(TrackSmoothTurn)),
+                transpiler:Hook(nameof(ArrivalIL)));
         h.Patch(AccessTools.Method(typeof(ViewInterpolationHelper),"Interpolate"),postfix:Hook(nameof(DrawSmoothTurn)));
     }
     static void StartSmoothTurn(UnitMoveToProper __instance){
-        if(!master || (!settings.SmoothTurns && !settings.TurnDiagnostics) || !InBattle() ||
+        if(!master || (!settings.SmoothTurns && !settings.GradualAcceleration && !settings.TurnDiagnostics) || !InBattle() ||
            !(__instance.Executor is StarshipEntity s) || !LargeFlagship(s))return;
         FinishTurnTrace("next move");
         smoothTurn=null;
+        accelerationMove=null;
         if(!LongHull(s.SizeRect) || !(s.MovementAgent is UnitMovementAgentShip agent) ||
            !agent.IsReallyMoving || agent.Path!=__instance.ForcedPath)return;
+        if(!agent.IsCharging && agent.Path!=null && (settings.GradualAcceleration || settings.TurnDiagnostics))
+            accelerationMove=__instance;
+        if(!settings.SmoothTurns && !settings.TurnDiagnostics)return;
         var points=agent.Path?.vectorPath;
         var final=agent.FinalDirection;
         if(points==null || points.Count<2 || final.sqrMagnitude<0.001f)return;
@@ -46,12 +55,90 @@ public static partial class Grid {
         var facing=CustomGraphHelper.AdjustDirection(final);
         float target=Mathf.Atan2(facing.x,facing.z)*Mathf.Rad2Deg;
         sweep+=Mathf.DeltaAngle(heading,target);
-        if(Mathf.Abs(sweep)<1f)return;
+        bool turning=Mathf.Abs(sweep)>=1f;
+        if(!turning && !settings.TurnDiagnostics)return;
         var animation=new TurnAnimation{owner=s,agent=agent,target=target,remainingAngle=sweep,command=__instance};
-        if(settings.SmoothTurns)smoothTurn=animation;
+        if(turning && settings.SmoothTurns)smoothTurn=animation;
         if(settings.TurnDiagnostics)StartTurnTrace(animation);
     }
+    // Keep at least half the original cruise distance. Short paths can
+    // already have overlapping phases, in which case leave them alone.
+    static void ExtendPhases(float length,ref float accelEnd,ref float brakeStart){
+        if(!(0f<accelEnd && accelEnd<brakeStart && brakeStart<length) || float.IsInfinity(length))return;
+        float braking=length-brakeStart;
+        float extra=Math.Min(0.25f,0.5f*(brakeStart-accelEnd)/(accelEnd+braking));
+        accelEnd+=extra*accelEnd;
+        brakeStart-=extra*braking;
+    }
+    static void AdjustAcceleration(UnitMovementAgentShip __instance,System.Collections.Generic.List<Vector3> ___m_ShipWaypoints,
+                                   ref float ___m_EndOfAccelerationPhase,ref float ___m_StartOfSlowdownPhase){
+        var move=accelerationMove;
+        if(move==null || !master || !ReferenceEquals(move.Executor?.MovementAgent,__instance))return;
+        if(__instance.IsCharging || __instance.Path==null || __instance.Path!=move.ForcedPath || !InBattle())return;
+        float length=0f;
+        for(int i=1;i<___m_ShipWaypoints.Count;i++)
+            length+=Vector3.Distance(___m_ShipWaypoints[i-1],___m_ShipWaypoints[i]);
+        float accel=___m_EndOfAccelerationPhase,brake=___m_StartOfSlowdownPhase;
+        if(settings.GradualAcceleration)
+            ExtendPhases(length,ref ___m_EndOfAccelerationPhase,ref ___m_StartOfSlowdownPhase);
+        if(turnTrace?.animation.command==move)
+            turnTrace.header+=FormattableString.Invariant($" gradual={settings.GradualAcceleration} length={length:F3} accelEnd={accel:F3}->{___m_EndOfAccelerationPhase:F3} brakeStart={brake:F3}->{___m_StartOfSlowdownPhase:F3}");
+    }
+    const float NativeArrival=0.05f;
+    static IEnumerable<CodeInstruction> ArrivalIL(IEnumerable<CodeInstruction> instructions,ILGenerator generator){
+        // Cap the speed after the native minimum-speed clamp. Carry the matching
+        // arrival tolerance only within this tick, never on the shared agent.
+        var code=new List<CodeInstruction>(instructions);
+        var speed=AccessTools.Field(typeof(UnitMovementAgentBase),"m_Speed");
+        var last=AccessTools.PropertyGetter(typeof(UnitMovementAgentShip),"OnLastSegment");
+        var state=AccessTools.Field(typeof(UnitMovementAgentShip),"m_AccelerationState");
+        var tolerance=generator.DeclareLocal(typeof(float));
+        int stores=0,checks=0;
+        for(int i=0;i<code.Count;i++){
+            var op=code[i];
+            if(op.opcode==OpCodes.Stfld && Equals(op.operand,speed)){
+                stores++;
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Ldarg_1);
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Call,last);
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Ldfld,state);
+                yield return new CodeInstruction(OpCodes.Ldloca,tolerance);
+                yield return new CodeInstruction(OpCodes.Call,AccessTools.Method(typeof(Grid),nameof(ArrivalSpeed)));
+            }
+            if(stores==1 && op.opcode==OpCodes.Ldc_R4 && Equals(op.operand,NativeArrival) &&
+               i+2<code.Count && code[i+1].opcode==OpCodes.Clt && code[i+2].opcode==OpCodes.Or){
+                checks++;
+                op.opcode=OpCodes.Ldloc;
+                op.operand=tolerance;
+            }
+            yield return op;
+        }
+        if(stores!=1 || checks!=1)throw new InvalidOperationException("Ship arrival flow changed: speed stores="+stores+", arrival checks="+checks);
+    }
+    static float ApproachSpeed(float speed,float maxSpeed,float distance,float cellSize,float dt){
+        float target=Math.Min(speed,maxSpeed*0.10f);
+        float eased=Mathf.Lerp(speed,target,TurnWeight(distance,cellSize*0.5f));
+        return Math.Min(eased,distance/dt);
+    }
+    static float ArrivalSpeed(float speed,UnitMovementAgentShip agent,float dt,bool last,int state,out float tolerance){
+        tolerance=NativeArrival;
+        const int slowDown=2; // private ShipAccelerationState.SlowDown
+        var move=accelerationMove;
+        if(!last || state!=slowDown || move==null || !master || !settings.GradualAcceleration ||
+           dt<=0f || agent.IsCharging || agent.Path==null || agent.Path!=move.ForcedPath ||
+           !ReferenceEquals(move.Executor?.MovementAgent,agent))return speed;
+        // RemainingDistance can go negative on curved routes before the ship arrives.
+        var pos=move.Executor.Position;
+        float distance=Vector2.Distance(agent.NextWaypoint,new Vector2(pos.x,pos.z));
+        float cell=GraphParamsMechanicsCache.GridCellSize;
+        if(distance>cell*0.5f)return speed;
+        tolerance=0.0005f;
+        return ApproachSpeed(speed,agent.MaxSpeed,distance,cell,dt);
+    }
     static void EndSmoothTurn(UnitMoveToProper __instance){
+        if(accelerationMove==__instance)accelerationMove=null;
         if(turnTrace?.animation.command==__instance){
             SampleTurn("ended");
             if(turnTrace!=null)turnTrace.idle=16;

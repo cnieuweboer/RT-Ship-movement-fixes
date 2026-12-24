@@ -61,7 +61,7 @@ public static partial class Grid {
             e.OnLateUpdate=(mod,dt)=>LateTurnTrace();
             e.OnToggle=Toggle;
             master=true;enabled=settings.LargeShipGrid;
-            Log("Ship movement fixes 1.15.4 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" turnDiagnostics="+settings.TurnDiagnostics);return true;
+            Log("Ship movement fixes 1.16.2 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" gradualAcceleration="+settings.GradualAcceleration+" turnDiagnostics="+settings.TurnDiagnostics);return true;
         }catch(Exception ex){
             master=enabled=rules=false;
             Log("Load failed: "+ex);
@@ -74,6 +74,7 @@ public static partial class Grid {
     public sealed class MovementSettings:UnityModManagerNet.UnityModManager.ModSettings {
         public bool LargeShipGrid=true;
         public bool SmoothTurns=true;
+        public bool GradualAcceleration=false;
         public bool TurnDiagnostics=false;
         public bool FullHullClearance=false;
         public bool RequireExplosionOverlap=false;
@@ -111,16 +112,17 @@ public static partial class Grid {
     static void Options(Entry e){
         bool locked=InBattle();
         bool old=GUI.enabled;
-        bool grid,arrival,full,escorts,overlap,smooth,trace;
+        bool grid,arrival,full,escorts,overlap,smooth,gradual,trace;
         try{
             GUI.enabled=old && !locked;
             grid=GUILayout.Toggle(settings.LargeShipGrid,"Large ship grid fix");
             smooth=GUILayout.Toggle(settings.SmoothTurns,"Smooth ship turns");
+            gradual=GUILayout.Toggle(settings.GradualAcceleration,"Gradual ship acceleration and deceleration");
             GUI.enabled=old && !locked && grid;
             full=GUILayout.Toggle(settings.FullHullClearance,"Require full hull clearance at destinations");
             GUI.enabled=old;
             GUILayout.Label("Off uses a 1x2 area for other ships. Terrain always uses the full hull.");
-            if(locked)GUILayout.Label("Change grid settings outside space combat.");
+            if(locked)GUILayout.Label("Change grid and movement settings outside space combat.");
             overlap=GUILayout.Toggle(settings.RequireExplosionOverlap,"Require hull overlap for enemy explosion damage");
             GUILayout.Label("Only protects your 2- or 3-cell-wide flagship from adjacent enemy ship explosions.");
             GUI.enabled=old && arrivalReady;
@@ -136,15 +138,16 @@ public static partial class Grid {
             try{
                 GUILayout.Label("Troubleshooting");
                 trace=GUILayout.Toggle(settings.TurnDiagnostics,"Turn animation diagnostics (development)");
-                if(trace)GUILayout.Label("Records upcoming turns in TurnDiagnostics.log in the mod folder.");
+                if(trace)GUILayout.Label("Records movement and speed in TurnDiagnostics.log in the mod folder.");
             }finally{GUILayout.EndVertical();}
         }finally{GUI.enabled=old;}
-        if(locked){grid=settings.LargeShipGrid;smooth=settings.SmoothTurns;}
+        if(locked){grid=settings.LargeShipGrid;smooth=settings.SmoothTurns;gradual=settings.GradualAcceleration;}
         if(locked || !grid)full=settings.FullHullClearance;
-        if(trace==settings.TurnDiagnostics && smooth==settings.SmoothTurns && overlap==settings.RequireExplosionOverlap && escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
+        if(gradual==settings.GradualAcceleration && trace==settings.TurnDiagnostics && smooth==settings.SmoothTurns && overlap==settings.RequireExplosionOverlap && escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
         if(!trace)turnTrace=null;
         settings.TurnDiagnostics=trace;
         settings.SmoothTurns=smooth;
+        settings.GradualAcceleration=gradual;
         settings.RequireExplosionOverlap=overlap;
         settings.FullHullClearance=full;
         settings.LargeShipGrid=grid;
@@ -154,7 +157,7 @@ public static partial class Grid {
         enabled=master && grid;
         if(was && !enabled)Disable();
         settings.Save(e);
-        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full+" explosionOverlap="+overlap+" smoothTurns="+smooth+" turnDiagnostics="+trace);
+        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full+" explosionOverlap="+overlap+" smoothTurns="+smooth+" gradualAcceleration="+gradual+" turnDiagnostics="+trace);
     }
     static void InstallArrival(Harmony h){
         h.Patch(AccessTools.Method(typeof(Kingmaker.View.UnitMovementAgentStarSystem),"MoveInternal",
@@ -199,7 +202,7 @@ public static partial class Grid {
         shown=null;options.Clear();turns.Clear();pending=null;targets.Clear();directions.Clear();centers.Clear();
     }
     public static void Dispose(){
-        FinishTurnTrace("unload");smoothTurn=null;Reset();spent=null;ClearPreview(); ClearBroadsideTrace();
+        FinishTurnTrace("unload");smoothTurn=null;accelerationMove=null;Reset();spent=null;ClearPreview(); ClearBroadsideTrace();
         foreach(var line in pool)if(line)Obj.Destroy(line.gameObject);
         pool.Clear();if(ink)Obj.Destroy(ink);ink=null;
     }

@@ -12,7 +12,7 @@ public static partial class Grid {
     struct TurnSample {
         public string stage;
         public int frame;
-        public float time,simulation,previous,alpha,weight,applied,remaining,afterWaypoint;
+        public float time,simulation,previous,alpha,weight,applied,remaining,afterWaypoint,speed;
         public bool moving,rotated,locked;
         public Vector3 position,viewPosition,viewAngles,modelPosition,modelAngles;
     }
@@ -21,7 +21,8 @@ public static partial class Grid {
         public AbstractUnitEntityView view;
         public Transform model;
         public string header;
-        public int count,idle;
+        public int count,idle,ticks;
+        public readonly float[] initialSpeeds=new float[32];
         public readonly TurnSample[] samples=new TurnSample[384];
     }
     static TurnTrace turnTrace;
@@ -37,7 +38,7 @@ public static partial class Grid {
             var model=hull && hull.BaseRenderer ? hull.BaseRenderer.transform : null;
             var size=a.owner.SizeRect;
             turnTrace=new TurnTrace{animation=a,view=view,model=model,
-                header=FormattableString.Invariant($"v1.15.4 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
+                header=FormattableString.Invariant($"v1.16.2 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
             SampleTurn("start");
         }catch(Exception e){TraceProblem(e);}
     }
@@ -54,12 +55,13 @@ public static partial class Grid {
             var sample=new TurnSample{
                 stage=stage,frame=Time.frameCount,time=Time.realtimeSinceStartup,
                 simulation=a.owner.Orientation,previous=previous,alpha=alpha,
-                weight=a.weight,applied=weight,remaining=a.agent.RemainingDistance,afterWaypoint=distance,
+                weight=a.weight,applied=weight,remaining=a.agent.RemainingDistance,afterWaypoint=distance,speed=a.agent.Speed,
                 moving=a.agent.IsReallyMoving,rotated=a.owner.Movable.PreviousSimulationTick.HasRotation,
                 locked=t.view.ForbidRotation,position=a.owner.Position,
                 viewPosition=root.position,viewAngles=root.eulerAngles
             };
             if(t.model){sample.modelPosition=t.model.position;sample.modelAngles=t.model.eulerAngles;}
+            if(stage=="tick" && t.ticks<t.initialSpeeds.Length)t.initialSpeeds[t.ticks++]=sample.speed;
             t.samples[t.count++ % t.samples.Length]=sample;
         }catch(Exception e){TraceProblem(e);}
     }
@@ -77,7 +79,10 @@ public static partial class Grid {
         try{
             var text=new StringBuilder();
             text.AppendLine(t.header+" end="+reason+" total="+t.count);
-            text.AppendLine("frame time stage moving rotated locked simYaw priorOrInputYaw alpha tickWeight applied remaining afterWaypoint simXYZ viewXYZ viewEulerXYZ meshXYZ meshEulerXYZ");
+            text.Append("initialTickSpeeds");
+            for(int i=0;i<t.ticks;i++)text.AppendFormat(CultureInfo.InvariantCulture," {0:F3}",t.initialSpeeds[i]);
+            text.AppendLine();
+            text.AppendLine("frame time stage moving rotated locked simYaw priorOrInputYaw alpha tickWeight applied remaining afterWaypoint simXYZ viewXYZ viewEulerXYZ meshXYZ meshEulerXYZ speed");
             for(int i=Math.Max(0,t.count-t.samples.Length);i<t.count;i++){
                 var s=t.samples[i%t.samples.Length];
                 text.AppendFormat(CultureInfo.InvariantCulture,
@@ -86,7 +91,8 @@ public static partial class Grid {
                     s.alpha,s.weight,s.applied,s.remaining,s.afterWaypoint);
                 text.Append(s.position.ToString("F3")).Append(' ').Append(s.viewPosition.ToString("F3"))
                     .Append(' ').Append(s.viewAngles.ToString("F3")).Append(' ').Append(s.modelPosition.ToString("F3"))
-                    .Append(' ').AppendLine(s.modelAngles.ToString("F3"));
+                    .Append(' ').Append(s.modelAngles.ToString("F3"))
+                    .AppendFormat(CultureInfo.InvariantCulture," {0:F3}",s.speed).AppendLine();
             }
             var file=new FileInfo(Path.Combine(entry.Path,"TurnDiagnostics.log"));
             string block=text.ToString();
