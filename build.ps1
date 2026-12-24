@@ -11,7 +11,7 @@ $info = Get-Content "$PSScriptRoot/Info.json" -Raw | ConvertFrom-Json
 $out = Join-Path $PSScriptRoot 'build'
 $folder = Join-Path $out 'LargeShipGridFix'
 New-Item -ItemType Directory -Force $folder | Out-Null
-$files = 'Grid','Rules','Anchors','Ram','Line','Maneuvers','Broadside','SidePointer','Escorts','SmoothTurns','TurnDiagnostics' |
+$files = 'Grid','Rules','Anchors','Ram','Line','Maneuvers','Broadside','SidePointer','Escorts','SmoothTurns','TurnDiagnostics','Lance' |
     ForEach-Object { "$PSScriptRoot/src/$_.cs" }
 $refs='mscorlib','Unity.Mathematics','Unity.Collections','Kingmaker.PubSubSystem.Core.Interfaces','StateHasher','System','System.Core','0Harmony','Code','netstandard','Kingmaker.Enums','AstarPathfindingProject','RogueTrader.GameCore','UnityEngine.CoreModule','Owlcat.Runtime.UI','UnityEngine.UI','UnityEngine.UIModule','UnityEngine.InputLegacyModule','UnityEngine.PhysicsModule','UnityEngine.IMGUIModule' | ForEach-Object {"/r:$_.dll"}
 $dll = Join-Path $folder $info.AssemblyName

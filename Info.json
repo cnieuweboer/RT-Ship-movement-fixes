@@ -2,7 +2,7 @@
   "Id": "LargeShipGridFix",
   "DisplayName": "Ship movement fixes",
   "Author": "Codex",
-  "Version": "1.16.2",
+  "Version": "1.17.0",
   "ManagerVersion": "0.25.0",
   "Requirements": [],
   "AssemblyName": "LargeShipGridFix.dll",

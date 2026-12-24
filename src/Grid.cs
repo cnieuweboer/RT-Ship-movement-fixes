@@ -54,14 +54,14 @@ public static partial class Grid {
             h.Patch(AccessTools.Method(typeof(UnitPathManager),"OnAreaBeginUnloading"),prefix:Hook("Dispose"));
             InstallRules(h); InstallBroadsideTrace(h); InstallSideTrace(h);
             settings=MovementSettings.Load<MovementSettings>(e)??new MovementSettings();
-            InstallArrival(h); InstallEscorts(h); InstallSmoothTurns(h);
+            InstallArrival(h); InstallEscorts(h); InstallSmoothTurns(h); InstallLances(h);
             h.Patch(AccessTools.Method(typeof(AbilityData),"CanTarget",new[]{typeof(TargetWrapper)}),
                 postfix:Hook(nameof(FilterDriveExplosion)));
             e.OnGUI=Options;
             e.OnLateUpdate=(mod,dt)=>LateTurnTrace();
             e.OnToggle=Toggle;
             master=true;enabled=settings.LargeShipGrid;
-            Log("Ship movement fixes 1.16.2 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" gradualAcceleration="+settings.GradualAcceleration+" turnDiagnostics="+settings.TurnDiagnostics);return true;
+            Log("Ship movement fixes 1.17.0 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" gradualAcceleration="+settings.GradualAcceleration+" fixLanceBeams="+settings.FixLanceBeams+" turnDiagnostics="+settings.TurnDiagnostics);return true;
         }catch(Exception ex){
             master=enabled=rules=false;
             Log("Load failed: "+ex);
@@ -75,6 +75,7 @@ public static partial class Grid {
         public bool LargeShipGrid=true;
         public bool SmoothTurns=true;
         public bool GradualAcceleration=false;
+        public bool FixLanceBeams=true;
         public bool TurnDiagnostics=false;
         public bool FullHullClearance=false;
         public bool RequireExplosionOverlap=false;
@@ -112,7 +113,7 @@ public static partial class Grid {
     static void Options(Entry e){
         bool locked=InBattle();
         bool old=GUI.enabled;
-        bool grid,arrival,full,escorts,overlap,smooth,gradual,trace;
+        bool grid,arrival,full,escorts,overlap,smooth,gradual,lance,trace;
         try{
             GUI.enabled=old && !locked;
             grid=GUILayout.Toggle(settings.LargeShipGrid,"Large ship grid fix");
@@ -125,6 +126,7 @@ public static partial class Grid {
             if(locked)GUILayout.Label("Change grid and movement settings outside space combat.");
             overlap=GUILayout.Toggle(settings.RequireExplosionOverlap,"Require hull overlap for enemy explosion damage");
             GUILayout.Label("Only protects your 2- or 3-cell-wide flagship from adjacent enemy ship explosions.");
+            lance=GUILayout.Toggle(settings.FixLanceBeams,"Prevent lance beams from snapping after target destruction");
             GUI.enabled=old && arrivalReady;
             arrival=GUILayout.Toggle(settings.ExplorationOvershoot,"Exploration overshoot fix");
             GUI.enabled=old && escortReady;
@@ -137,14 +139,15 @@ public static partial class Grid {
             GUILayout.BeginVertical(GUI.skin.box);
             try{
                 GUILayout.Label("Troubleshooting");
-                trace=GUILayout.Toggle(settings.TurnDiagnostics,"Turn animation diagnostics (development)");
-                if(trace)GUILayout.Label("Records movement and speed in TurnDiagnostics.log in the mod folder.");
+                trace=GUILayout.Toggle(settings.TurnDiagnostics,"Turn and lance animation diagnostics (development)");
+                if(trace)GUILayout.Label("Records movement in TurnDiagnostics.log and lance endpoints in GameLogFull.txt.");
             }finally{GUILayout.EndVertical();}
         }finally{GUI.enabled=old;}
         if(locked){grid=settings.LargeShipGrid;smooth=settings.SmoothTurns;gradual=settings.GradualAcceleration;}
         if(locked || !grid)full=settings.FullHullClearance;
-        if(gradual==settings.GradualAcceleration && trace==settings.TurnDiagnostics && smooth==settings.SmoothTurns && overlap==settings.RequireExplosionOverlap && escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
+        if(lance==settings.FixLanceBeams && gradual==settings.GradualAcceleration && trace==settings.TurnDiagnostics && smooth==settings.SmoothTurns && overlap==settings.RequireExplosionOverlap && escorts==settings.SeparateEscorts && grid==settings.LargeShipGrid && arrival==settings.ExplorationOvershoot && full==settings.FullHullClearance)return;
         if(!trace)turnTrace=null;
+        settings.FixLanceBeams=lance;
         settings.TurnDiagnostics=trace;
         settings.SmoothTurns=smooth;
         settings.GradualAcceleration=gradual;
@@ -157,7 +160,7 @@ public static partial class Grid {
         enabled=master && grid;
         if(was && !enabled)Disable();
         settings.Save(e);
-        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full+" explosionOverlap="+overlap+" smoothTurns="+smooth+" gradualAcceleration="+gradual+" turnDiagnostics="+trace);
+        Log("Settings saved: escorts="+escorts+" grid="+grid+" exploration="+arrival+" fullHullClearance="+full+" explosionOverlap="+overlap+" smoothTurns="+smooth+" gradualAcceleration="+gradual+" fixLanceBeams="+lance+" turnDiagnostics="+trace);
     }
     static void InstallArrival(Harmony h){
         h.Patch(AccessTools.Method(typeof(Kingmaker.View.UnitMovementAgentStarSystem),"MoveInternal",

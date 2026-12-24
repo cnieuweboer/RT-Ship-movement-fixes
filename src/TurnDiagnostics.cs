@@ -38,7 +38,7 @@ public static partial class Grid {
             var model=hull && hull.BaseRenderer ? hull.BaseRenderer.transform : null;
             var size=a.owner.SizeRect;
             turnTrace=new TurnTrace{animation=a,view=view,model=model,
-                header=FormattableString.Invariant($"v1.16.2 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
+                header=FormattableString.Invariant($"v1.17.0 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
             SampleTurn("start");
         }catch(Exception e){TraceProblem(e);}
     }

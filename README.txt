@@ -1,4 +1,4 @@
-Ship movement fixes 1.16.2
+Ship movement fixes 1.17.0
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
@@ -76,16 +76,24 @@ Require hull overlap for enemy explosion damage (off by default)
   normal splash damage. Torpedoes and friendly explosions are unchanged.
   This setting works independently of the large ship grid fix.
 
+Prevent lance beams from snapping after target destruction (on by default)
+* Holds a fading lance beam at its last visible hit point when the target
+  dies. If the target dies before the first frame, the beam uses the ship's
+  position at launch. Applies to all hull sizes independently of the grid
+  fix. Does not change targeting, damage or shield mechanics.
+
 Exploration overshoot fix (on by default)
 * Shortens the last movement step when the ship would overshoot a destination
   on the star system map. This setting works independently of the combat fixes.
 
 Troubleshooting
-Turn animation diagnostics (development, off by default)
+Turn and lance animation diagnostics (development, off by default)
 * Enable before moving to record acceleration and braking distances, speed
   samples, the end of movement and the first 16 idle frames. Includes
   straight moves and turns. TurnDiagnostics.log in this mod's
   folder keeps recent traces and starts over at 2 MiB. Disable after testing.
+* Enable before firing a lance. Search GameLogFull.txt for "Lance #" to
+  see the first endpoint and the point held when a target disappears.
 
 Updating and removal
 Close the game first. Keep a copy of Settings.xml if you want to retain your
