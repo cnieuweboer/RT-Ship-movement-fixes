@@ -19,6 +19,7 @@ using Warhammer.SpaceCombat.StarshipLogic.Posts;
 using Strafe=Warhammer.SpaceCombat.StarshipLogic.Abilities.AbilityCustomStarshipStrafe;
 using Jump=Kingmaker.UnitLogic.Mechanics.Actions.AbilityCustomStarshipShallowJump;
 using Tip=Kingmaker.Code.UI.MVVM.VM.Tooltip.Templates.TooltipTemplateShipAbility;
+using CombatTip=Kingmaker.Code.UI.MVVM.VM.Tooltip.Templates.TooltipTemplateAbility;
 
 namespace LargeShipGridFix {
 public static partial class Grid {
@@ -54,6 +55,9 @@ public static partial class Grid {
         h.Patch(AccessTools.Method(typeof(Strafe),"GetCustomPath"),transpiler:Hook(nameof(NativeStrafeIL)));
         h.Patch(AccessTools.Constructor(typeof(Tip),new[]{typeof(BlueprintAbility),typeof(Kingmaker.Blueprints.Items.BlueprintItem)}),
             postfix:Hook(nameof(RangeTooltip)));
+        // The combat hotbar populates both descriptions during Prepare, after construction.
+        h.Patch(AccessTools.Method(typeof(CombatTip),"FillAbilityDataInfo",new[]{typeof(Kingmaker.UnitLogic.Abilities.AbilityData)}),
+            postfix:Hook(nameof(CombatJumpTooltip)));
         Log("Second manoeuvre upgrades active (Strafe and Shallow Jump).");
     }
     // The existing UI queues the usual Attune command with the current ability.
@@ -74,11 +78,29 @@ public static partial class Grid {
         if(vm.AttuneAbility==vm.Ability)___m_AttuneName.text=Bonus(id);
         else if(HasRange(Game.Instance.Player.PlayerShip,id))___m_AbilityName.text=Bonus(id);
     }
+    static string JumpTooltip(string description){
+        if(string.IsNullOrEmpty(description))return description;
+        // The localized range is an indented label followed by a colon (full-width
+        // in Chinese and Japanese). Leave the indent percentage and damage alone.
+        return System.Text.RegularExpressions.Regex.Replace(description,
+            @"(<indent=[^>]+>[^<>\r\n:：]+[:：]\s*)5(?!\d)(?=[^<>\r\n]*</indent>)","${1}7");
+    }
     static void RangeTooltip(BlueprintAbility __0,ref string ___m_ShortDescriptionText,ref string ___m_LongDescriptionText){
         if(__0==null || !RangeId(__0.AssetGuid) || !HasRange(Game.Instance?.Player?.PlayerShip,__0.AssetGuid))return;
+        if(__0.AssetGuid==jumpId){
+            ___m_ShortDescriptionText=JumpTooltip(___m_ShortDescriptionText);
+            ___m_LongDescriptionText=JumpTooltip(___m_LongDescriptionText);
+            return;
+        }
         string text="\n\nSecond attunement: "+Bonus(__0.AssetGuid);
         ___m_ShortDescriptionText+=text;
         ___m_LongDescriptionText+=text;
+    }
+    static void CombatJumpTooltip(Kingmaker.UnitLogic.Abilities.AbilityData __0,
+                                  ref string ___m_ShortDescriptionText,ref string ___m_LongDescriptionText){
+        if(__0?.Blueprint?.AssetGuid!=jumpId || !(__0.Caster is StarshipEntity ship) || !HasRange(ship,jumpId))return;
+        ___m_ShortDescriptionText=JumpTooltip(___m_ShortDescriptionText);
+        ___m_LongDescriptionText=JumpTooltip(___m_LongDescriptionText);
     }
     static bool BuyRange(Post __instance,BlueprintAbility __0,ref bool __result){
         if(!RangeActive() || __0==null || !RangeId(__0.AssetGuid) || __instance.Ship!=Game.Instance?.Player?.PlayerShip)return true;

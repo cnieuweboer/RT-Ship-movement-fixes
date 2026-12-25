@@ -1,4 +1,4 @@
-Ship movement fixes 1.18.4
+Ship movement fixes 1.18.6
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility

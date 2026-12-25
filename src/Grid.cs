@@ -63,7 +63,7 @@ public static partial class Grid {
             e.OnLateUpdate=(mod,dt)=>LateTurnTrace();
             e.OnToggle=Toggle;
             master=true;enabled=settings.LargeShipGrid;
-            Log("Ship movement fixes 1.18.4 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" gradualAcceleration="+settings.GradualAcceleration+" fixLanceBeams="+settings.FixLanceBeams+" rangeUpgrades="+rangeModule+" turnDiagnostics="+settings.TurnDiagnostics);return true;
+            Log("Ship movement fixes 1.18.6 ready. Escorts="+(escortReady && settings.SeparateEscorts)+" Grid="+enabled+" exploration="+(arrivalReady && settings.ExplorationOvershoot)+" fullHullClearance="+settings.FullHullClearance+" explosionOverlap="+settings.RequireExplosionOverlap+" smoothTurns="+settings.SmoothTurns+" gradualAcceleration="+settings.GradualAcceleration+" fixLanceBeams="+settings.FixLanceBeams+" rangeUpgrades="+rangeModule+" turnDiagnostics="+settings.TurnDiagnostics);return true;
         }catch(Exception ex){
             master=enabled=rules=false;
             Log("Load failed: "+ex);

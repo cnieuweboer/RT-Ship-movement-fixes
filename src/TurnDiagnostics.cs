@@ -41,7 +41,7 @@ public static partial class Grid {
             var model=hull && hull.BaseRenderer ? hull.BaseRenderer.transform : null;
             var size=a.owner.SizeRect;
             turnTrace=new TurnTrace{animation=a,view=view,model=model,
-                header=FormattableString.Invariant($"v1.18.4 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
+                header=FormattableString.Invariant($"v1.18.6 {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} smoothing={settings.SmoothTurns} start={a.owner.Orientation:F2} sweep={a.remainingAngle:F2} goal={a.target:F2} mesh={(model?model.name:"unavailable")}")};
             SampleTurn("start");
         }catch(Exception e){TraceProblem(e);}
     }
@@ -149,7 +149,7 @@ public static partial class Grid {
                 // Project displacement along the actual slide, in grid steps even on diagonals.
                 axis=delta.sqrMagnitude>0f?delta*(cells/delta.sqrMagnitude):Vector3.zero,
                 realStart=Time.realtimeSinceStartup,gameStart=Game.Instance.TimeController.GameTime.TotalMilliseconds,
-                header=FormattableString.Invariant($"v1.18.4 Strafe {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} cells={cells:F3} gradual={settings.GradualAcceleration} eased={steps>0} contact={contact!=null} baseMs={duration*1000:F2} plannedMs={StrafeDuration(duration,steps)*1000:F2} start={start:F3} target={end:F3}")
+                header=FormattableString.Invariant($"v1.18.6 Strafe {DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} hull={size.Width}x{size.Height} cells={cells:F3} gradual={settings.GradualAcceleration} eased={steps>0} contact={contact!=null} baseMs={duration*1000:F2} plannedMs={StrafeDuration(duration,steps)*1000:F2} start={start:F3} target={end:F3}")
             };
             SampleStrafe("start");
         }catch(Exception e){StrafeTraceProblem(e);}
