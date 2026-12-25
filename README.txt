@@ -1,4 +1,4 @@
-Ship movement fixes 1.17.0
+Ship movement fixes 1.18.4
 By Codex for Warhammer 40,000 Rogue Trader
 
 Compatibility
@@ -30,6 +30,7 @@ Info.json and LargeShipGridFix.dll should sit together inside LargeShipGridFix.
 
 Settings
 Open the settings outside space combat. Changes save immediately.
+Restart the game after changing the second upgrade toggle.
 
 Prevent overlapping escort spawns (on by default)
 * If you have both colony reward ships from Filth of the Expanse and Shield
@@ -45,7 +46,7 @@ Large ship grid fix (on by default)
   toward. This can add lateral reach. The change affects actual movement.
 * Adjusts movement previews, prow and dorsal firing arcs, torpedo placement,
   Voidship Ram, Swing Run, New Heading, Strafe and Shallow Jump.
-* For Strafe, select the inner strip to move one cell or the outer strip for two.
+* For Strafe, select the first strip to move one cell or the second for two.
 * On 2x2, 2x4 and 3x6 ships, click a movement destination once and hover over
   Shallow Jump to see the landing area from the planned position and heading.
   Right-click to cancel the planned move.
@@ -57,6 +58,11 @@ Smooth ship turns (on by default)
   You can use this independently of the large ship grid fix.
 
 Gradual ship acceleration and deceleration (off by default)
+* On all flagship sizes, Strafe reaches 30% of cruise speed after half
+  a cell and brakes symmetrically. One-cell slides peak at 30%. Two-cell
+  slides reach full speed at the midpoint. Three-cell slides cruise for
+  the middle cell.
+  Collision runs and rebounds retain their original timing.
 * During normal 2x4 and 3x6 flagship moves, acceleration and braking each
   cover up to 25% more distance. Short moves keep at least half their
   original cruising distance. The ship eases down to about 10% of top
@@ -86,12 +92,34 @@ Exploration overshoot fix (on by default)
 * Shortens the last movement step when the ship would overshoot a destination
   on the star system map. This setting works independently of the combat fixes.
 
+Second Strafe and Shallow Jump upgrades (off by default)
+* Optional single-player feature for all flagship sizes. Restart the game
+  after enabling or disabling it. When off at startup, it installs no extra
+  patches. You keep any purchases in the save, but their effects are inactive.
+* Assign an officer with the relevant expertise and attune the ability as
+  usual. Use the attuned version once in battle with that officer, repair the
+  ship fully, then use Attune again in the ship's posts screen. The second
+  purchase costs the usual amount of scrap. Prior uses count.
+* Strafe adds a third selectable strip on each side. Shallow Jump adds two
+  cells of forward range, subject to normal diagonal rounding. A blocked
+  landing can prevent a jump. Bonuses belong to the officer and ability.
+
 Troubleshooting
-Turn and lance animation diagnostics (development, off by default)
+Show manoeuvre upgrade tests (only with the optional feature active)
+* Use a separate test save outside combat. Assign an officer with matching
+  expertise. Unlock marks the current ability as used for its next purchase.
+  Grant both upgrades gives the normal attunement and range bonus for free.
+  These actions change the loaded game. Turning off the module does not undo
+  a normal attunement or refund scrap. Reload your earlier save to undo tests.
+
+Turn, Strafe and lance animation diagnostics (development, off by default)
 * Enable before moving to record acceleration and braking distances, speed
   samples, the end of movement and the first 16 idle frames. Includes
   straight moves and turns. TurnDiagnostics.log in this mod's
   folder keeps recent traces and starts over at 2 MiB. Disable after testing.
+* Search TurnDiagnostics.log for Strafe to compare planned timing with
+  actual game time, elapsed real time and ship, view and mesh travel in
+  cells. Includes collisions, rebounds and 12 frames after stopping.
 * Enable before firing a lance. Search GameLogFull.txt for "Lance #" to
   see the first endpoint and the point held when a target disappears.
 

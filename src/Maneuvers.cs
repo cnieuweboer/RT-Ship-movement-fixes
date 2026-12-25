@@ -5,6 +5,7 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Kingmaker;
+using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Pathfinding;
 using Kingmaker.UnitLogic;
@@ -138,11 +139,13 @@ public static partial class Grid {
         int i=tile.XCoordinateInGrid-x,j=tile.ZCoordinateInGrid-z;
         return i>=0 && i<width && j>=0 && j<width;
     }
-    static Dictionary<Node,Landing> SideChoices(StarshipEntity s,Node start,int d,bool bash){
+    static Dictionary<Node,Landing> SideChoices(StarshipEntity s,Node start,int d,Strafe ability){
         var choices=new Dictionary<Node,Landing>();
+        bool bash=(bool)bulking.GetValue(ability);
+        int limit=rangeModule?StrafeLimit(2,ability,s):2;
         for(int side=-1;side<=1;side+=2){
             var n=start;
-            for(int step=1;step<=2 && n!=null;step++){
+            for(int step=1;step<=limit && n!=null;step++){
                 var next=n.GetNeighbourAlongDirection(SideOf(d,side),true);
                 if(next==null)break;
                 var strip=Entered(s,n,next,d);
@@ -174,7 +177,7 @@ public static partial class Grid {
         try{
             int d=CustomGraphHelper.GuessDirection(__2);
             var marker=(GameObject)strafeMarker.GetValue(__instance);
-            foreach(var pair in SideChoices(__0,At(__1),d,(bool)bulking.GetValue(__instance)))
+            foreach(var pair in SideChoices(__0,At(__1),d,__instance))
                 Paint(__result,pair.Key,d,marker);
         }catch(Exception e){Fail(e);__result.Clear();}
         return false;
@@ -184,7 +187,7 @@ public static partial class Grid {
         if(!strafeReady || !WideMove(s))return true;
         try{
             int d=CustomGraphHelper.GuessDirection(s.Forward);
-            if(clicked==null || !SideChoices(s,At(s.Position),d,(bool)bulking.GetValue(ability)).TryGetValue(clicked,out var move))return false;
+            if(clicked==null || !SideChoices(s,At(s.Position),d,ability).TryGetValue(clicked,out var move))return false;
             clicked=move.stop;hit=move.hit;
             Log("Strafe destination="+clicked.CoordinatesInGrid+" contact="+(hit!=null));
             return true;
@@ -397,7 +400,7 @@ public static partial class Grid {
                 if(tile==null)return false;
                 var start=At(g.VirtualPositionController.GetDesiredPosition(s));
                 int d=CustomGraphHelper.GuessDirection(UnitPredictionManager.Instance.CurrentUnitDirection);
-                var choices=SideChoices(s,start,d,(bool)bulking.GetValue(strafe));
+                var choices=SideChoices(s,start,d,strafe);
                 return choices.TryGetValue(tile,out var move) && BowCenter(s,move,out center);
             }
             if(!swingReady || !(component is Swing ability))continue;
@@ -510,11 +513,78 @@ public static partial class Grid {
         }
     }
     public static StarshipEntity StrafeContact(StarshipEntity native,StarshipEntity edge)=>edge??native;
+    public static int SmoothStrafeSteps(StarshipEntity ship,StarshipEntity contact,Vector3 start,Vector3 end){
+        if(contact!=null || !master || !settings.GradualAcceleration || !InBattle() ||
+           ship!=Game.Instance.Player.PlayerShip)return 0;
+        var lobby=Kingmaker.Networking.PhotonManager.Lobby;
+        if(lobby!=null && lobby.IsPlaying)return 0;
+        // A diagonal neighbour is still one grid step.
+        var delta=end-start;
+        int steps=Mathf.RoundToInt(Mathf.Max(Mathf.Abs(delta.x),Mathf.Abs(delta.z))/GraphParamsMechanicsCache.GridCellSize);
+        return steps>=1 && steps<=3?steps:0;
+    }
+    // Time units are cells at cruise speed (three per native Strafe duration).
+    // A smoothstep speed ramp averages its two endpoint speeds, so each
+    // half-cell takes 1 / (initial speed + final speed) time units.
+    const float strafeLowSpeed=0.3f;
+    const float slowTime=1f/strafeLowSpeed,fastTime=1f/(strafeLowSpeed+1f);
+    static float StrafeTimeUnits(int steps)=>steps==1?2f*slowTime:2f*(slowTime+fastTime)+(steps-2);
+    public static float StrafeDuration(float duration,int steps)=>steps==0?duration:duration*(StrafeTimeUnits(steps)/3f);
+    // Integral of smoothstep, giving continuous speed and acceleration at joins.
+    static float StrafeIntegral(float u)=>u*u*u*(1f-0.5f*u);
+    public static float StrafeProgress(float t,int steps){
+        if(steps==0)return t;
+        // Mirror the first half for braking. One-cell slides only use the slow ramp.
+        float elapsed=(t<=0.5f?t:1f-t)*StrafeTimeUnits(steps);
+        float cells;
+        if(elapsed<=slowTime)cells=StrafeIntegral(elapsed/slowTime);
+        else if(elapsed<slowTime+fastTime){
+            float u=(elapsed-slowTime)/fastTime;
+            cells=0.5f+fastTime*(strafeLowSpeed*u+(1f-strafeLowSpeed)*StrafeIntegral(u));
+        }else cells=1f+(elapsed-(slowTime+fastTime));
+        return t<=0.5f?cells/steps:1f-cells/steps;
+    }
     public static IEnumerable<CodeInstruction> StrafeIL(IEnumerable<CodeInstruction> instructions,ILGenerator generator,MethodBase original){
         var hit=generator.DeclareLocal(typeof(StarshipEntity));
-        int picks=0,contacts=0;
+        var steps=generator.DeclareLocal(typeof(int));
+        int picks=0,contacts=0,rebounds=0,slides=0,times=0,writes=0;
+        bool duration=false,progress=false;
         foreach(var i in instructions){
+            // Only the outbound Lerp consumes elapsed / strafeTime. The iterator
+            // retains the resolved native or hull-edge contact across frames.
+            if(progress && i.Calls(AccessTools.Method(typeof(Vector3),nameof(Vector3.Lerp)))){
+                slides++;
+                yield return new CodeInstruction(OpCodes.Ldloc,steps);
+                yield return CallMove(nameof(StrafeProgress));
+            }
+            progress=duration && i.opcode==OpCodes.Div;
+            duration=i.opcode==OpCodes.Ldfld && i.operand is FieldInfo f && f.DeclaringType==typeof(Strafe) && f.Name=="strafeTime";
+            if(rangeModule && contacts==0 && i.operand is MethodInfo lerp && lerp.DeclaringType==typeof(Vector3) && lerp.Name=="Lerp"){
+                rebounds++;
+                yield return new CodeInstruction(OpCodes.Ldloc_1);
+                foreach(var op in MoveField(original.DeclaringType,ActorField))yield return op;
+                yield return CallMove(nameof(StrafeRebound));
+                continue;
+            }
             yield return i;
+            if(i.operand is MethodInfo setter && setter.Name=="set_Position"){
+                foreach(var op in MoveField(original.DeclaringType,ActorField))yield return op;
+                yield return new CodeInstruction(OpCodes.Ldc_I4,++writes);
+                yield return CallMove(nameof(StrafePositionWritten));
+            }
+            if(duration){
+                // The loop checks the deadline before dividing elapsed time by it.
+                // Compute steps at that check on every MoveNext, including resumes.
+                if(++times==1){
+                    yield return new CodeInstruction(OpCodes.Dup);
+                    foreach(var field in new[]{ActorField,"<bulkingTarget>5__6","<startPosition>5__3","<endPosition>5__4"})
+                        foreach(var op in MoveField(original.DeclaringType,field))yield return op;
+                    yield return CallMove(nameof(TraceStrafeSteps));
+                    yield return new CodeInstruction(OpCodes.Stloc,steps);
+                }
+                yield return new CodeInstruction(OpCodes.Ldloc,steps);
+                yield return CallMove(nameof(StrafeDuration));
+            }
             if(i.opcode==OpCodes.Stloc_2){
                 picks++;
                 var ok=generator.DefineLabel();
@@ -534,19 +604,31 @@ public static partial class Grid {
                 yield return CallMove("StrafeContact");
             }
         }
-        if(picks!=1 || contacts!=1)throw new InvalidOperationException("Strafe flow changed");
+        if(picks!=1 || contacts!=1 || times!=2 || slides!=1 || writes!=3 || (rangeModule && rebounds!=1))throw new InvalidOperationException("Strafe flow changed");
     }
     public static IEnumerable<CodeInstruction> JumpStrideIL(IEnumerable<CodeInstruction> instructions){
-        int count=0;
+        int count=0,ranges=0;
         foreach(var i in instructions){
             yield return i;
+            if(rangeModule && i.operand is MethodInfo adjust && adjust.Name.Contains("g__AdjustDistance")){
+                ranges++;
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Ldarg_1);
+                yield return new CodeInstruction(OpCodes.Ldarg_3);
+                yield return CallMove(nameof(JumpRange));
+            }
             if(i.operand is MethodInfo m && m.Name=="get_Width" && m.DeclaringType==typeof(IntRect)){
                 count++;
                 yield return new CodeInstruction(OpCodes.Ldarg_1);
                 yield return CallMove("JumpStep");
+                if(rangeModule){
+                    yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Ldarg_1);
+                    yield return CallMove(nameof(RangeStride));
+                }
             }
         }
-        if(count!=1)throw new InvalidOperationException("Jump stride changed");
+        if(count!=1 || (rangeModule && ranges!=2))throw new InvalidOperationException("Jump stride changed");
     }
     public static IEnumerable<CodeInstruction> JumpIL(IEnumerable<CodeInstruction> instructions,MethodBase original){
         var it=original.DeclaringType;
